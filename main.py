@@ -78,7 +78,8 @@ def solve_sparse(n, edges):
 
 def solve_dense(n, edges):
     """O(V^2) array Prim over a min-edge weight matrix."""
-    mat = [[INF] * n for _ in range(n)]
+    inf = INF  # local alias: avoids repeated global lookups in hot loops
+    mat = [[inf] * n for _ in range(n)]
     for u, v, w in edges:
         if u != v:
             row_u = mat[u]
@@ -86,18 +87,20 @@ def solve_dense(n, edges):
                 row_u[v] = w
                 mat[v][u] = w
 
-    dist = [INF] * n
+    dist = [inf] * n
     dist[0] = 0
     used = bytearray(n)
     total = 0
-    for _ in range(n):
+    for i in range(n):
         best = min(dist)
-        if best >= INF:
+        if best >= inf:
             return -1  # cheapest frontier edge does not exist
         u = dist.index(best)  # smallest index among ties: canonical
         used[u] = 1
         total += best
-        dist[u] = INF
+        if i == n - 1:
+            break  # tree complete: the final relaxation would be wasted
+        dist[u] = inf
         row = mat[u]
         dist = [d if d <= w or seen else w
                 for d, w, seen in zip(dist, row, used)]
@@ -106,17 +109,19 @@ def solve_dense(n, edges):
 
 def solve(data):
     """Return the MST total weight, or -1 if disconnected."""
-    # Parse only the header first: two cheap early exits below can then
-    # skip splitting/parsing the (possibly megabyte-sized) edge list.
-    head = data.split(None, 2)
-    n = int(head[0])
-    m = int(head[1]) if len(head) > 1 else 0
+    # One tokenising split feeds a lazy int map: the header is pulled
+    # from the same iterator the engines consume, so no second split
+    # and no megabyte-sized copy of the edge-list body is made (the
+    # previous header/body split copied it).  The early exits below
+    # still skip int-parsing the edges entirely, because ``map`` does
+    # not convert a token until an engine actually pulls it.
+    it = map(int, data.split())
+    n = next(it)
+    m = next(it, 0)
     if n == 1:
         return 0
     if m < n - 1:
         return -1  # fewer edges than a spanning tree needs
-    body = head[2] if len(head) > 2 else b""
-    it = map(int, body.split())
     edges = zip(it, it, it)
     if 3 * m >= n * n:  # density switch, see module docstring
         return solve_dense(n, edges)
